@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DSN Health — Client Onboarding Portal</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { font-size: 16px; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    background: #EEF2F7;
+    color: #1a2332;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 32px 16px;
+    line-height: 1.5;
+  }
+  #root {
+    width: 100%;
+    max-width: 920px;
+    background: #ffffff;
+    border-radius: 16px;
+    box-shadow: 0 2px 16px rgba(0,0,0,0.10), 0 1px 4px rgba(0,0,0,0.06);
+    overflow: hidden;
+    min-height: 560px;
+  }
+  input, textarea, button, select { font-family: inherit; font-size: 14px; }
+  input:focus, textarea:focus { outline: none; border-color: #0C447C !important; box-shadow: 0 0 0 3px rgba(12,68,124,0.15); }
+  button { cursor: pointer; }
+  button:active { transform: scale(0.985); }
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-thumb { background: #c8d0da; border-radius: 3px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script>
+const {useState} = React;
+
+// ── Design tokens (all hardcoded — works in any browser) ─────────────────
+const C = {
+  navy:        "#0C447C",
+  navyDark:    "#092f5a",
+  navyLight:   "#E6F1FB",
+  teal:        "#0F6E56",
+  tealMid:     "#1D9E75",
+  tealLight:   "#E1F5EE",
+  amber:       "#B45309",
+  amberLight:  "#FFFBEB",
+  amberBorder: "#FCD34D",
+  red:         "#B91C1C",
+  redLight:    "#FEF2F2",
+  white:       "#ffffff",
+  bg:          "#F8FAFC",
+  bgSecondary: "#F1F5F9",
+  border:      "#E2E8F0",
+  borderMid:   "#CBD5E1",
+  text:        "#0F172A",
+  textMid:     "#475569",
+  textMuted:   "#94A3B8",
+};
+
+const PRE = {
+  legalName:      "Riverside Family Dental",
+  website:        "riversidefamilydental.com",
+  address:        "1240 Oak Street, Austin, TX 78701",
+  phone:          "(512) 555-0183",
+  ein:            "••-•••6241",
+  pmSoftware:     "Eaglesoft",
+  imagingSoftware:"Dexis",
+  primaryContact: "Dr. Michael Thornton",
+  primaryEmail:   "m.thornton@riversidefamilydental.com",
+  primaryPhone:   "(512) 555-0183",
+};
+
+const SECTIONS = [
+  { id:"identity",  label:"Practice Identity",      icon:"🏥" },
+  { id:"team",      label:"Team & Providers",        icon:"👥" },
+  { id:"eservices", label:"Patient Communications",  icon:"💬" },
+  { id:"clinical",  label:"Clinical Services",       icon:"💊" },
+  { id:"clearing",  label:"Clearinghouses",          icon:"🔗" },
+  { id:"billing",   label:"DSN Billing",             icon:"💳" },
+  { id:"hardware",  label:"Hardware & Data",         icon:"🖥️" },
+];
+
+// ── Shared atoms ──────────────────────────────────────────────────────────
+
+function SectionHeading({ text }) {
+  return React.createElement("div", { style: {
+    fontSize: 11, fontWeight: 700, color: C.textMuted, textTransform: "uppercase",
+    letterSpacing: "0.08em", margin: "24px 0 10px", paddingBottom: 6,
+    borderBottom: `1px solid ${C.border}`
+  }}, text);
+}
+
+function InfoBox({ color, children }) {
+  const isAmber = color === "amber";
+  return React.createElement("div", { style: {
+    background: isAmber ? C.amberLight : C.navyLight,
+    border: `1px solid ${isAmber ? C.amberBorder : "#BFDBFE"}`,
+    borderRadius: 8, padding: "10px 14px", marginBottom: 14, fontSize: 13,
+    color: isAmber ? C.amber : C.navy, lineHeight: 1.6,
+  }}, children);
+}
+
+function PrimaryBtn({ onClick, label, fullWidth }) {
+  return React.createElement("button", { onClick, style: {
+    marginTop: 24, padding: "13px 24px", borderRadius: 10,
+    background: `linear-gradient(135deg, ${C.navy} 0%, ${C.navyDark} 100%)`,
+    color: C.white, border: "none", fontSize: 15, fontWeight: 600,
+    cursor: "pointer", width: fullWidth !== false ? "100%" : "auto",
+    boxShadow: "0 2px 8px rgba(12,68,124,0.30)",
+    letterSpacing: "0.01em",
+  }}, label || "Section complete — continue →");
+}
+
+function FieldLabel({ text, required }) {
+  return React.createElement("label", { style: {
+    display: "block", fontSize: 13, fontWeight: 600, color: C.textMid,
+    marginBottom: 6,
+  }}, text, required && React.createElement("span", { style: { color: C.red, marginLeft: 3 } }, "*"));
+}
+
+function TextInput({ label, placeholder, fk, inputs, onChange, hint, type, required }) {
+  return React.createElement("div", { style: { marginBottom: 14 }},
+    label && React.createElement(FieldLabel, { text: label, required }),
+    React.createElement("input", {
+      type: type || "text",
+      value: inputs[fk] || "",
+      placeholder: placeholder || "",
+      onChange: e => onChange(fk, e.target.value),
+      style: {
+        width: "100%", padding: "10px 14px", borderRadius: 8, fontSize: 14,
+        border: `1.5px solid ${C.borderMid}`, background: C.white, color: C.text,
+        transition: "border-color 0.15s",
+      }
+    }),
+    hint && React.createElement("p", { style: { fontSize: 12, color: C.textMuted, marginTop: 5, lineHeight: 1.5 }}, hint)
+  );
+}
+
+function CredentialPair({ fk, inputs, onChange }) {
+  return React.createElement("div", { style: {
+    background: C.bgSecondary, borderRadius: 8, padding: "12px 14px",
+    border: `1px solid ${C.border}`, marginTop: 10,
+  }},
+    React.createElement("div", { style: { fontSize: 12, fontWeight: 600, color: C.textMid, marginBottom: 10 }}, "Enter your account credentials"),
+    React.createElement(TextInput, { label: "Username or email", placeholder: "e.g. admin@practice.com", fk: `${fk}Login`, inputs, onChange }),
+    React.createElement(TextInput, { label: "Password", placeholder: "••••••••", fk: `${fk}Password`, inputs, onChange, type: "password" })
+  );
+}
+
+function ConfirmedField({ label, fieldKey, defaultValue, confirmed, onConfirm, overrides, onOverride }) {
+  const [editing, setEditing] = useState(false);
+  const value = overrides[fieldKey] !== undefined ? overrides[fieldKey] : defaultValue;
+  const isConfirmed = confirmed[fieldKey];
+  const save = v => { onOverride(fieldKey, v); setEditing(false); };
+
+  if (editing) return React.createElement("div", { style: {
+    marginBottom: 12, border: `2px solid ${C.navy}`, borderRadius: 10,
+    padding: "12px 14px", background: C.white,
+  }},
+    React.createElement("div", { style: { fontSize: 12, color: C.textMid, marginBottom: 6, fontWeight: 600 }}, label),
+    React.createElement("input", {
+      autoFocus: true, defaultValue: value,
+      onBlur: e => save(e.target.value),
+      onKeyDown: e => { if (e.key === "Enter") save(e.target.value); if (e.key === "Escape") setEditing(false); },
+      style: {
+        width: "100%", fontSize: 14, padding: "8px 10px", borderRadius: 6,
+        border: `1.5px solid ${C.navy}`, background: C.white, color: C.text,
+      }
+    }),
+    React.createElement("div", { style: { display: "flex", gap: 8, marginTop: 8 }},
+      React.createElement("button", {
+        onClick: () => { save(document.activeElement.value || value); },
+        style: { padding: "6px 16px", borderRadius: 6, background: C.navy, color: C.white, border: "none", fontSize: 13, fontWeight: 600 }
+      }, "Save"),
+      React.createElement("button", {
+        onClick: () => setEditing(false),
+        style: { padding: "6px 16px", borderRadius: 6, background: C.bgSecondary, color: C.textMid, border: `1px solid ${C.border}`, fontSize: 13 }
+      }, "Cancel")
+    )
+  );
+
+  return React.createElement("div", { style: {
+    marginBottom: 10,
+    background: isConfirmed ? C.tealLight : C.bgSecondary,
+    border: `1.5px solid ${isConfirmed ? "#6EE7B7" : C.border}`,
+    borderRadius: 10, padding: "12px 16px",
+    display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12,
+    transition: "all 0.2s",
+  }},
+    React.createElement("div", { style: { flex: 1, minWidth: 0 }},
+      React.createElement("div", { style: { fontSize: 11, color: isConfirmed ? C.teal : C.textMuted, fontWeight: 600, marginBottom: 3, textTransform: "uppercase", letterSpacing: "0.05em" }}, label),
+      React.createElement("div", { style: { fontSize: 14, fontWeight: 600, color: C.text, wordBreak: "break-word" }}, value)
+    ),
+    React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }},
+      !isConfirmed && React.createElement("button", {
+        onClick: () => setEditing(true),
+        style: {
+          fontSize: 12, padding: "5px 12px", borderRadius: 6,
+          border: `1.5px solid ${C.borderMid}`, background: C.white,
+          color: C.textMid, fontWeight: 500,
+        }
+      }, "Edit"),
+      isConfirmed
+        ? React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 6 }},
+            React.createElement("span", { style: { color: C.tealMid, fontSize: 18 }}, "✓"),
+            React.createElement("button", {
+              onClick: () => setEditing(true),
+              style: { fontSize: 12, padding: "4px 10px", borderRadius: 6, border: `1px solid ${C.borderMid}`, background: "transparent", color: C.textMuted }
+            }, "Edit")
+          )
+        : React.createElement("button", {
+            onClick: () => onConfirm(fieldKey),
+            style: {
+              fontSize: 12, padding: "6px 14px", borderRadius: 6, fontWeight: 600,
+              border: `1.5px solid ${C.tealMid}`, background: C.tealMid,
+              color: C.white,
+            }
+          }, "Confirm ✓")
+    )
+  );
+}
+
+function ThreeWay({ label, fk, inputs, onChange, options, children }) {
+  const val = inputs[fk];
+  return React.createElement("div", { style: {
+    marginBottom: 20, border: `1.5px solid ${C.border}`, borderRadius: 12, overflow: "hidden",
+  }},
+    React.createElement("div", { style: { padding: "14px 16px", background: C.bgSecondary, borderBottom: `1px solid ${C.border}` }},
+      React.createElement("div", { style: { fontSize: 14, fontWeight: 600, color: C.text }}, label)
+    ),
+    React.createElement("div", { style: { padding: "12px 14px", display: "flex", flexDirection: "column", gap: 8 }},
+      options.map(([ov, ol, oh]) =>
+        React.createElement("label", { key: ov, style: {
+          display: "flex", alignItems: "flex-start", gap: 12, padding: "12px 14px",
+          borderRadius: 8, border: `1.5px solid ${val === ov ? C.navy : C.border}`,
+          background: val === ov ? C.navyLight : C.white, cursor: "pointer",
+          transition: "all 0.15s",
+        }},
+          React.createElement("input", { type: "radio", name: fk, value: ov, checked: val === ov, onChange: () => onChange(fk, ov), style: { marginTop: 2, accentColor: C.navy, flexShrink: 0, width: 16, height: 16 }}),
+          React.createElement("div", null,
+            React.createElement("div", { style: { fontSize: 14, fontWeight: 600, color: val === ov ? C.navy : C.text, marginBottom: oh ? 3 : 0 }}, ol),
+            oh && React.createElement("div", { style: { fontSize: 13, color: C.textMid, lineHeight: 1.5 }}, oh)
+          )
+        )
+      )
+    ),
+    val && children && React.createElement("div", { style: { padding: "0 14px 14px" }}, children(val))
+  );
+}
+
+function YesNo({ label, desc, fk, inputs, onChange, children }) {
+  const val = inputs[fk];
+  return React.createElement("div", { style: { marginBottom: 20 }},
+    React.createElement("div", { style: { fontSize: 14, fontWeight: 600, color: C.text, marginBottom: desc ? 4 : 10 }}, label),
+    desc && React.createElement("div", { style: { fontSize: 13, color: C.textMid, marginBottom: 10 }}, desc),
+    React.createElement("div", { style: { display: "flex", gap: 10, marginBottom: val ? 14 : 0 }},
+      ["yes", "no"].map(o =>
+        React.createElement("button", { key: o, onClick: () => onChange(fk, o), style: {
+          padding: "10px 20px", borderRadius: 8, fontSize: 13, fontWeight: 600,
+          border: `1.5px solid ${val === o ? C.navy : C.borderMid}`,
+          background: val === o ? C.navy : C.white,
+          color: val === o ? C.white : C.textMid,
+          minWidth: 140, transition: "all 0.15s",
+        }},
+          o === "yes" ? "✓  Yes, I have one" : "✗  No — register for me"
+        )
+      )
+    ),
+    val && children && children(val)
+  );
+}
+
+// ── Section 1: Practice Identity ──────────────────────────────────────────
+function IdentitySection({ confirmed, onConfirm, inputs, onChange, overrides, onOverride, onNext }) {
+  const preFields = ["legalName","website","address","phone","ein","primaryContact","primaryEmail","primaryPhone"];
+  const remaining = preFields.filter(f => !confirmed[f]).length;
+  const ready = remaining === 0 && inputs["npi"];
+  return React.createElement("div", null,
+    React.createElement("p", { style: { fontSize: 14, color: C.textMid, marginBottom: 16, lineHeight: 1.7 }},
+      "We've pre-filled your details from your signed agreement. Click Confirm on each item to verify it's correct. If anything needs correcting, click Edit first."),
+    remaining > 0 && React.createElement(InfoBox, { color: "amber" },
+      `${remaining} item${remaining > 1 ? "s" : ""} still need${remaining === 1 ? "s" : ""} your confirmation before you can continue.`),
+    React.createElement(SectionHeading, { text: "Practice details" }),
+    ...[["legalName","Legal business name",PRE.legalName],["website","Website",PRE.website],["address","Practice address",PRE.address],["phone","Practice phone",PRE.phone],["ein","EIN / Tax ID",PRE.ein]].map(([k,l,v]) =>
+      React.createElement(ConfirmedField, { key: k, label: l, fieldKey: k, defaultValue: v, confirmed, onConfirm, overrides, onOverride })
+    ),
+    React.createElement(TextInput, { label: "Practice NPI", required: true, placeholder: "10-digit NPI number", fk: "npi", inputs, onChange, hint: "Required for ePrescribe and clearinghouse setup. Look up at nppes.cms.hhs.gov if you don't have it handy." }),
+    React.createElement(SectionHeading, { text: "Primary contact" }),
+    ...[["primaryContact","Name",PRE.primaryContact],["primaryEmail","Email address",PRE.primaryEmail],["primaryPhone","Direct phone",PRE.primaryPhone]].map(([k,l,v]) =>
+      React.createElement(ConfirmedField, { key: k, label: l, fieldKey: k, defaultValue: v, confirmed, onConfirm, overrides, onOverride })
+    ),
+    React.createElement(TextInput, { label: "IT contact", placeholder: "Name, email, and direct phone", fk: "itContact", inputs, onChange, hint: "Optional. Required if your practice has dedicated IT staff — needed for hardware installation." }),
+    ready && React.createElement(PrimaryBtn, { onClick: onNext })
+  );
+}
+
+// ── Section 2: Team & Providers ───────────────────────────────────────────
+function TeamSection({ inputs, onChange, onNext }) {
+  const ready = inputs["numProviders"] && inputs["numStaff"] && inputs["providers"];
+  return React.createElement("div", null,
+    React.createElement("p", { style: { fontSize: 14, color: C.textMid, marginBottom: 16, lineHeight: 1.7 }},
+      "This information sets your licensing, user accounts, and training scope. Your PM may have already filled in some counts — please review and correct if needed."),
+    React.createElement(SectionHeading, { text: "Team size" }),
+    React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }},
+      React.createElement(TextInput, { label: "Number of providers", required: true, placeholder: "e.g. 3", fk: "numProviders", inputs, onChange }),
+      React.createElement(TextInput, { label: "Number of staff using the system", required: true, placeholder: "e.g. 8", fk: "numStaff", inputs, onChange })
+    ),
+    React.createElement(SectionHeading, { text: "Provider details" }),
+    React.createElement("p", { style: { fontSize: 14, color: C.textMid, marginBottom: 10 }},
+      "One provider per line — Full name, Role, Individual NPI"),
+    React.createElement("textarea", {
+      value: inputs["providers"] || "", rows: 5,
+      placeholder: "Dr. Michael Thornton, Lead Dentist, 1234567890\nDr. Sara Lee, Associate Dentist, 0987654321",
+      onChange: e => onChange("providers", e.target.value),
+      style: {
+        width: "100%", fontSize: 13, padding: "12px 14px", borderRadius: 8, lineHeight: 1.7,
+        border: `1.5px solid ${C.borderMid}`, background: C.white, color: C.text, resize: "vertical",
+      }
+    }),
+    React.createElement("p", { style: { fontSize: 12, color: C.textMuted, marginTop: 6 }},
+      "Use each provider's personal 10-digit NPI — not the practice group NPI. Look up at nppes.cms.hhs.gov."),
+    ready && React.createElement(PrimaryBtn, { onClick: onNext })
+  );
+}
+
+// ── Section 3: Patient Communications ────────────────────────────────────
+function EServicesSection({ inputs, onChange, onNext }) {
+  const ready = inputs["consentForms"];
+  return React.createElement("div", null,
+    React.createElement("p", { style: { fontSize: 14, color: C.textMid, marginBottom: 16, lineHeight: 1.7 }},
+      "Your Project Engineer handles the full setup of two-way patient texting and secure email. The only thing we need from you is your preference on consent forms."),
+    React.createElement(SectionHeading, { text: "Patient consent forms" }),
+    React.createElement("p", { style: { fontSize: 14, color: C.textMid, marginBottom: 12 }},
+      "These are the treatment consent forms your patients sign. Which would you like to use?"),
+    React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 10 }},
+      [["standard","Use DSN standard consent forms","We provide a complete set of standard forms — nothing else needed from you."],
+       ["custom","Use my own custom consent forms","You'll upload your existing forms directly below — no need to email them to us."]].map(([val, label, hint]) =>
+        React.createElement("label", { key: val, style: {
+          display: "flex", alignItems: "flex-start", gap: 14, padding: "16px 18px",
+          borderRadius: 10, border: `2px solid ${inputs["consentForms"] === val ? C.navy : C.border}`,
+          background: inputs["consentForms"] === val ? C.navyLight : C.white, cursor: "pointer",
+          transition: "all 0.15s",
+        }},
+          React.createElement("input", { type: "radio", name: "consentForms", value: val, checked: inputs["consentForms"] === val, onChange: () => onChange("consentForms", val), style: { marginTop: 3, accentColor: C.navy, width: 16, height: 16, flexShrink: 0 }}),
+          React.createElement("div", null,
+            React.createElement("div", { style: { fontSize: 14, fontWeight: 600, color: inputs["consentForms"] === val ? C.navy : C.text, marginBottom: 4 }}, label),
+            React.createElement("div", { style: { fontSize: 13, color: C.textMid, lineHeight: 1.5 }}, hint)
+          )
+        )
+      )
+    ),
+    inputs["consentForms"] === "custom" && React.createElement("div", { style: {
+      marginTop: 14, padding: "20px", background: C.bgSecondary, borderRadius: 10,
+      border: `2px dashed ${C.borderMid}`, textAlign: "center",
+    }},
+      React.createElement("div", { style: { fontSize: 14, color: C.textMid, marginBottom: 12 }}, "Upload your consent form files — PDF or Word format"),
+      React.createElement("button", { style: {
+        padding: "10px 24px", borderRadius: 8, border: `2px solid ${C.navy}`,
+        background: C.white, fontSize: 14, fontWeight: 600, color: C.navy,
+      }}, "Choose files to upload")
+    ),
+    ready && React.createElement(PrimaryBtn, { onClick: onNext })
+  );
+}
+
+// ── Section 4: Clinical Services ──────────────────────────────────────────
+function ClinicalSection({ inputs, onChange, confirmed, onConfirm, overrides, onOverride, onNext }) {
+  const eRx = inputs["eRx"];
+  const credsDone = inputs["doseSpotLogin"] && inputs["doseSpotPassword"];
+  const eRxDone = eRx === "no" || ((eRx === "existing" || eRx === "register") && credsDone);
+  const ready = eRxDone && confirmed["imagingSoftware"];
+  return React.createElement("div", null,
+    React.createElement(SectionHeading, { text: "ePrescribe (DoseSpot)" }),
+    React.createElement(ThreeWay, {
+      label: "What is your practice's ePrescribe situation?",
+      fk: "eRx", inputs, onChange,
+      options: [
+        ["existing","Yes — we already have a DoseSpot account","Enter your credentials below so we can connect your existing account to DSN."],
+        ["register","Yes — we need to register for DoseSpot","DSN registers the clinic. Once you receive your DoseSpot credentials (after the onboarding call), enter them here."],
+        ["no","No — we won't be using ePrescribe","This module will be switched off. You can enable it later if needed."],
+      ]},
+      val => val !== "no" && React.createElement("div", null,
+        val === "register" && React.createElement(InfoBox, { color: "amber" },
+          "Your PM will walk you through DoseSpot registration on the onboarding call. Once you've registered and received your credentials, return here to enter them. This section won't be marked complete until credentials are submitted."),
+        val === "existing" && React.createElement("p", { style: { fontSize: 13, color: C.textMid, marginBottom: 10 }},
+          "Enter your existing DoseSpot login so we can connect your account to DSN."),
+        React.createElement(CredentialPair, { fk: "doseSpot", inputs, onChange })
+      )
+    ),
+    React.createElement(SectionHeading, { text: "Imaging software" }),
+    React.createElement(ConfirmedField, { label: "Imaging software", fieldKey: "imagingSoftware", defaultValue: PRE.imagingSoftware, confirmed, onConfirm, overrides, onOverride }),
+    !confirmed["imagingSoftware"] && React.createElement("p", { style: { fontSize: 13, color: C.amber, marginTop: 4, fontWeight: 600 }},
+      "↑ Please confirm your imaging software above to complete this section."),
+    confirmed["imagingSoftware"] && React.createElement("p", { style: { fontSize: 13, color: C.textMuted, marginTop: 4 }},
+      "Your Project Engineer handles the full integration — nothing else needed from you."),
+    ready && React.createElement(PrimaryBtn, { onClick: onNext })
+  );
+}
+
+// ── Section 5: Clearinghouses ─────────────────────────────────────────────
+function ClearingSection({ inputs, onChange, onNext }) {
+  const vendors = [
+    ["optum","Optum","Medical claims — routes your medical insurance claims to payers electronically"],
+    ["dentalxchange","DentalXChange","Dental claims — routes your dental insurance claims to payers electronically"],
+    ["fastattach","NEA FastAttach","Claim attachments — sends x-rays, perio charts, and supporting documents with your claims"],
+  ];
+  const allDone = vendors.every(([k]) =>
+    inputs[k] && (inputs[k] === "no" || (inputs[k] === "yes" && inputs[`${k}Login`] && inputs[`${k}Password`]))
+  );
+  return React.createElement("div", null,
+    React.createElement("p", { style: { fontSize: 14, color: C.textMid, marginBottom: 16, lineHeight: 1.7 }},
+      "Clearinghouses route your insurance claims to payers electronically. We need to connect three of them. If you already have accounts, provide your credentials and we'll connect them. If not, we'll register on your behalf — nothing more needed."),
+    ...vendors.map(([key, name, desc]) =>
+      React.createElement("div", { key, style: { marginBottom: 24 }},
+        React.createElement(SectionHeading, { text: name }),
+        React.createElement("p", { style: { fontSize: 13, color: C.textMid, margin: "-4px 0 14px", lineHeight: 1.5 }}, desc),
+        React.createElement(YesNo, { label: `Do you have an existing ${name} account?`, fk: key, inputs, onChange },
+          val => val === "yes" && React.createElement(CredentialPair, { fk: key, inputs, onChange })
+        )
+      )
+    ),
+    allDone && React.createElement(PrimaryBtn, { onClick: onNext })
+  );
+}
+
+// ── Section 6: DSN Billing ────────────────────────────────────────────────
+function BillingSection({ inputs, onChange, onNext }) {
+  const ready = inputs["paymentMethod"] && inputs["paymentCardNumber"] && inputs["autopayConsent"];
+  return React.createElement("div", null,
+    React.createElement("p", { style: { fontSize: 14, color: C.textMid, marginBottom: 16, lineHeight: 1.7 }},
+      "We need a payment method on file for your DSN subscription. Once provided, we'll enroll you in autopayment so billing is handled automatically."),
+    React.createElement(SectionHeading, { text: "Card details" }),
+    React.createElement(TextInput, { label: "Card number", required: true, placeholder: "1234 5678 9012 3456", fk: "paymentCardNumber", inputs, onChange }),
+    React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }},
+      React.createElement(TextInput, { label: "Expiry date", required: true, placeholder: "MM / YY", fk: "paymentExpiry", inputs, onChange }),
+      React.createElement(TextInput, { label: "CVV", required: true, placeholder: "•••", fk: "paymentCVV", inputs, onChange })
+    ),
+    React.createElement(TextInput, { label: "Name on card", required: true, placeholder: "Exactly as it appears on the card", fk: "paymentMethod", inputs, onChange }),
+    React.createElement(SectionHeading, { text: "Autopayment authorisation" }),
+    React.createElement("label", { style: {
+      display: "flex", alignItems: "flex-start", gap: 14, padding: "16px 18px",
+      borderRadius: 10, border: `2px solid ${inputs["autopayConsent"] ? C.tealMid : C.border}`,
+      background: inputs["autopayConsent"] ? C.tealLight : C.bgSecondary,
+      cursor: "pointer", transition: "all 0.15s",
+    }},
+      React.createElement("input", { type: "checkbox", checked: !!inputs["autopayConsent"], onChange: e => onChange("autopayConsent", e.target.checked), style: { marginTop: 2, accentColor: C.tealMid, width: 18, height: 18, flexShrink: 0 }}),
+      React.createElement("div", null,
+        React.createElement("div", { style: { fontSize: 14, fontWeight: 600, color: inputs["autopayConsent"] ? C.teal : C.text, marginBottom: 4 }}, "I authorise autopayment"),
+        React.createElement("div", { style: { fontSize: 13, color: C.textMid, lineHeight: 1.6 }}, "I authorise DSN Health to charge the card above for my subscription on a recurring basis. I'll receive a confirmation email once enrolled.")
+      )
+    ),
+    ready && React.createElement(PrimaryBtn, { onClick: onNext })
+  );
+}
+
+// ── Section 7: Hardware & Data ────────────────────────────────────────────
+function HardwareSection({ inputs, onChange, confirmed, onConfirm, overrides, onOverride, onNext }) {
+  const hwFields = [
+    ["vitalMonitors","Vital sign monitors","Make, model, quantity — e.g. Welch Allyn 1700, x2"],
+    ["signaturePads","Signature pads","Make, model, quantity"],
+    ["printers","Printers","Make, model, quantity"],
+    ["scanners","Scanners","Make, model, quantity"],
+    ["labelPrinters","Label printers","Make, model, quantity"],
+  ];
+  const hwDone = hwFields.every(([k]) => inputs[k]);
+  const ready = hwDone && inputs["numAccounts"] && inputs["scheduleHorizon"] && confirmed["pmSoftware"];
+  return React.createElement("div", null,
+    React.createElement(InfoBox, { color: "amber" },
+      React.createElement("span", null,
+        React.createElement("strong", null, "⚡ Time-sensitive: "),
+        "Complete this during or right after your onboarding call. Hardware lead times can delay your go-live if submitted late. Enter N/A for any device type your practice doesn't have."
+      )
+    ),
+    React.createElement(SectionHeading, { text: "Data conversion" }),
+    React.createElement("p", { style: { fontSize: 14, color: C.textMid, marginBottom: 10, lineHeight: 1.6 }},
+      "Confirm your current practice management software below — your Engineer needs this to plan your data migration."),
+    React.createElement(ConfirmedField, { label: "Current practice management software", fieldKey: "pmSoftware", defaultValue: PRE.pmSoftware, confirmed, onConfirm, overrides, onOverride }),
+    !confirmed["pmSoftware"] && React.createElement("p", { style: { fontSize: 13, color: C.amber, marginTop: 4, fontWeight: 600 }},
+      "↑ Please confirm your software above before continuing."),
+    React.createElement(TextInput, { label: "Number of patient accounts with an outstanding balance", required: true, placeholder: "e.g. 47", fk: "numAccounts", inputs, onChange, hint: "Your billing manager will know this number. It determines your financial migration complexity." }),
+    React.createElement(TextInput, { label: "How far out are patients currently scheduled?", required: true, placeholder: "e.g. 3 months", fk: "scheduleHorizon", inputs, onChange, hint: "This tells us how much appointment data needs to migrate." }),
+    React.createElement(SectionHeading, { text: "Hardware inventory" }),
+    React.createElement("p", { style: { fontSize: 14, color: C.textMid, marginBottom: 12 }},
+      "List what hardware you currently have so we can configure your kit correctly. Your IT contact or office manager should complete this."),
+    ...hwFields.map(([k, l, p]) => React.createElement(TextInput, { key: k, label: l, placeholder: p, fk: k, inputs, onChange })),
+    ready && React.createElement(PrimaryBtn, { onClick: onNext, label: "Submit — I'm all done ✓" })
+  );
+}
+
+// ── App shell ─────────────────────────────────────────────────────────────
+function App() {
+  const [screen, setScreen] = useState("welcome");
+  const [active, setActive] = useState(0);
+  const [done, setDone] = useState([]);
+  const [confirmed, setConfirmed] = useState({});
+  const [inputs, setInputs] = useState({});
+  const [overrides, setOverrides] = useState({});
+
+  const confirm = k => setConfirmed(p => ({ ...p, [k]: true }));
+  const change = (k, v) => setInputs(p => ({ ...p, [k]: v }));
+  const override = (k, v) => { setOverrides(p => ({ ...p, [k]: v })); setConfirmed(p => ({ ...p, [k]: false })); };
+  const next = () => {
+    setDone(p => p.includes(active) ? p : [...p, active]);
+    if (active < SECTIONS.length - 1) setActive(a => a + 1);
+    else setScreen("complete");
+  };
+  const pct = Math.round((done.length / SECTIONS.length) * 100);
+  const shared = { confirmed, onConfirm: confirm, inputs, onChange: change, overrides, onOverride: override, onNext: next };
+
+  const content = () => {
+    const id = SECTIONS[active].id;
+    if (id === "identity")  return React.createElement(IdentitySection,  shared);
+    if (id === "team")      return React.createElement(TeamSection,       shared);
+    if (id === "eservices") return React.createElement(EServicesSection,  shared);
+    if (id === "clinical")  return React.createElement(ClinicalSection,   shared);
+    if (id === "clearing")  return React.createElement(ClearingSection,   shared);
+    if (id === "billing")   return React.createElement(BillingSection,    shared);
+    if (id === "hardware")  return React.createElement(HardwareSection,   shared);
+  };
+
+  // ── Welcome screen ──
+  if (screen === "welcome") return React.createElement("div", { style: { padding: 32 }},
+    React.createElement("div", { style: {
+      background: `linear-gradient(135deg, ${C.navy} 0%, #0a3a6e 100%)`,
+      borderRadius: 14, padding: "32px 36px", marginBottom: 24, color: C.white,
+    }},
+      React.createElement("div", { style: { fontSize: 11, opacity: .6, marginBottom: 8, letterSpacing: "0.12em", textTransform: "uppercase" }}, "Welcome to DSN Health"),
+      React.createElement("h1", { style: { margin: "0 0 10px", fontSize: 28, fontWeight: 700, color: C.white, lineHeight: 1.2 }},
+        "Hi, " + PRE.legalName + " 👋"),
+      React.createElement("p", { style: { margin: 0, fontSize: 15, opacity: .85, lineHeight: 1.7 }},
+        "We've done the preparation work — most of your information is already here. Your job is to confirm it's correct and fill in what only you can provide. Takes about 10 minutes.")
+    ),
+    React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12, marginBottom: 24 }},
+      [["7","Sections to complete"],["~10 min","Estimated time"],["Day 30","Your go-live target"]].map(([n, l]) =>
+        React.createElement("div", { key: l, style: {
+          background: C.bgSecondary, borderRadius: 12, padding: "18px 16px", textAlign: "center",
+          border: `1px solid ${C.border}`,
+        }},
+          React.createElement("div", { style: { fontSize: 24, fontWeight: 700, color: C.navy, marginBottom: 4 }}, n),
+          React.createElement("div", { style: { fontSize: 12, color: C.textMid, fontWeight: 500 }}, l)
+        )
+      )
+    ),
+    React.createElement("div", { style: { background: C.bgSecondary, borderRadius: 12, padding: "18px 20px", marginBottom: 24, border: `1px solid ${C.border}` }},
+      React.createElement("div", { style: { fontSize: 12, fontWeight: 700, color: C.textMuted, marginBottom: 14, textTransform: "uppercase", letterSpacing: "0.08em" }},
+        "What we've already done for you"),
+      ...[
+        ["Practice name, address, phone & contact details","Pre-filled from your signed agreement"],
+        ["Practice management software","Eaglesoft — confirmed during sales process"],
+        ["Imaging software","Dexis — confirmed during sales process"],
+      ].map(([a, b], i) =>
+        React.createElement("div", { key: i, style: {
+          display: "flex", alignItems: "flex-start", gap: 12, paddingBottom: 12,
+          marginBottom: 12, borderBottom: i < 2 ? `1px solid ${C.border}` : "none",
+        }},
+          React.createElement("div", { style: {
+            width: 24, height: 24, borderRadius: "50%", background: C.tealLight,
+            display: "flex", alignItems: "center", justifyContent: "center",
+            flexShrink: 0, fontSize: 14, marginTop: 1,
+          }}, "✓"),
+          React.createElement("div", null,
+            React.createElement("div", { style: { fontSize: 14, fontWeight: 600, color: C.text, marginBottom: 2 }}, a),
+            React.createElement("div", { style: { fontSize: 13, color: C.textMid }}, b)
+          )
+        )
+      )
+    ),
+    React.createElement("p", { style: { fontSize: 13, color: C.textMuted, textAlign: "center", marginBottom: 20 }},
+      "If anything looks wrong, you can edit and correct it directly in the portal."),
+    React.createElement("button", {
+      onClick: () => setScreen("main"),
+      style: {
+        width: "100%", padding: "16px", borderRadius: 12, fontSize: 16, fontWeight: 700,
+        background: `linear-gradient(135deg, ${C.navy} 0%, ${C.navyDark} 100%)`,
+        color: C.white, border: "none",
+        boxShadow: "0 4px 16px rgba(12,68,124,0.30)",
+        letterSpacing: "0.01em",
+      }
+    }, "Start — Review and complete your setup →")
+  );
+
+  // ── Complete screen ──
+  if (screen === "complete") return React.createElement("div", { style: { padding: 40, textAlign: "center" }},
+    React.createElement("div", { style: {
+      width: 72, height: 72, borderRadius: "50%", background: C.tealLight,
+      display: "flex", alignItems: "center", justifyContent: "center",
+      fontSize: 36, margin: "0 auto 16px",
+    }}, "🎉"),
+    React.createElement("h2", { style: { fontSize: 26, fontWeight: 700, color: C.text, margin: "0 0 10px" }}, "You're all done!"),
+    React.createElement("p", { style: { fontSize: 15, color: C.textMid, lineHeight: 1.7, maxWidth: 460, margin: "0 auto 28px" }},
+      "Thank you, " + PRE.legalName + ". We have everything we need. Your Project Manager will review your submission and you'll hear from us within 24 hours."),
+    React.createElement("div", { style: {
+      background: C.tealLight, borderRadius: 12, padding: "20px 24px",
+      textAlign: "left", maxWidth: 480, margin: "0 auto",
+      border: `1px solid #6EE7B7`,
+    }},
+      React.createElement("div", { style: { fontSize: 12, fontWeight: 700, color: C.teal, marginBottom: 12, textTransform: "uppercase", letterSpacing: "0.08em" }},
+        "What happens next"),
+      ...["Your PM reviews your portal submission","Software and hardware provisioning begins (Days 5–21)","You'll receive your system login credentials by secure email","Training scheduled — 3 days on-site, 2 days remote","Go-live on Day 30"].map((s, i) =>
+        React.createElement("div", { key: i, style: {
+          display: "flex", gap: 12, alignItems: "flex-start",
+          padding: "8px 0", borderBottom: i < 4 ? `1px solid #A7F3D0` : "none",
+        }},
+          React.createElement("span", { style: { color: C.tealMid, fontWeight: 700, flexShrink: 0, fontSize: 14 }}, i + 1 + "."),
+          React.createElement("span", { style: { fontSize: 14, color: C.teal, lineHeight: 1.5 }}, s)
+        )
+      )
+    )
+  );
+
+  // ── Main layout ──
+  return React.createElement("div", { style: { display: "flex", minHeight: 560 }},
+    // Sidebar
+    React.createElement("div", { style: {
+      width: 220, flexShrink: 0, background: C.bgSecondary,
+      borderRight: `1px solid ${C.border}`, padding: "24px 16px",
+    }},
+      React.createElement("div", { style: { marginBottom: 20 }},
+        React.createElement("div", { style: { display: "flex", justifyContent: "space-between", marginBottom: 8 }},
+          React.createElement("span", { style: { fontSize: 12, fontWeight: 600, color: C.textMid }},"Progress"),
+          React.createElement("span", { style: { fontSize: 12, fontWeight: 700, color: C.navy }}, pct + "%")
+        ),
+        React.createElement("div", { style: { height: 6, background: C.border, borderRadius: 99 }},
+          React.createElement("div", { style: { height: "100%", width: pct + "%", background: C.tealMid, borderRadius: 99, transition: "width .4s ease" }})
+        ),
+        React.createElement("div", { style: { fontSize: 11, color: C.textMuted, marginTop: 6 }},
+          done.length + " of " + SECTIONS.length + " sections complete")
+      ),
+      SECTIONS.map((s, i) => {
+        const isDone = done.includes(i), isActive = i === active;
+        return React.createElement("button", { key: s.id, onClick: () => setActive(i), style: {
+          display: "flex", alignItems: "center", gap: 10, padding: "10px 12px",
+          borderRadius: 10, marginBottom: 4, width: "100%", textAlign: "left",
+          background: isActive ? C.white : "transparent",
+          border: isActive ? `1.5px solid ${C.navy}` : "1.5px solid transparent",
+          boxShadow: isActive ? "0 1px 4px rgba(12,68,124,0.12)" : "none",
+          cursor: "pointer", transition: "all 0.15s",
+        }},
+          React.createElement("span", { style: {
+            width: 22, height: 22, borderRadius: "50%", flexShrink: 0,
+            display: "flex", alignItems: "center", justifyContent: "center",
+            fontSize: 12, fontWeight: 700,
+            background: isDone ? C.tealMid : isActive ? C.navy : C.border,
+            color: isDone || isActive ? C.white : C.textMuted,
+          }}, isDone ? "✓" : i + 1),
+          React.createElement("div", null,
+            React.createElement("div", { style: { fontSize: 13, fontWeight: isActive ? 700 : 500, color: isDone ? C.teal : isActive ? C.navy : C.textMid, lineHeight: 1.3 }}, s.label),
+            isDone && React.createElement("div", { style: { fontSize: 11, color: C.tealMid, marginTop: 1 }}, "Complete ✓")
+          )
+        );
+      })
+    ),
+    // Main content
+    React.createElement("div", { style: { flex: 1, padding: "28px 32px", overflowY: "auto" }},
+      React.createElement("div", { style: { marginBottom: 20 }},
+        React.createElement("div", { style: { fontSize: 12, color: C.textMuted, marginBottom: 4, fontWeight: 500 }},
+          "Section " + (active + 1) + " of " + SECTIONS.length),
+        React.createElement("h2", { style: { margin: 0, fontSize: 22, fontWeight: 700, color: C.text }},
+          SECTIONS[active].icon + "  " + SECTIONS[active].label)
+      ),
+      content()
+    )
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(App));
+</script>
+</body>
+</html>
